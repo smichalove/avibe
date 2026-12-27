@@ -1975,6 +1975,7 @@ class SessionHandler(BaseHandler):
             # Else Claude Code sends the prompt it recorded at the first request of a chat for ever, also after a resume, and
             # changed instructions, Bots or Skills never reach a chat that exists (its default since 2.1.265).
             "snapshot": False,
+            "exclude_dynamic_sections": True,
         }
 
     async def _prepare_backend_for_resume(
