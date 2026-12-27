@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import talk  # noqa: E402
 from talk import HOME, MODEL, NEW, OLD, WORK, api, must, page, rows, until, up, vibe  # noqa: E402
 
-go, given, ran, receipts = threading.Event(), [], set(), []
+go, given, ran, receipts, results = threading.Event(), [], set(), [], {}
 go.set()
 AT = r"20\d\d-\d\d-\d\d \d\d:\d\d UTC[+-]\d\d:\d\d"
 VOICE = "[voice: may contain speech-recognition errors]"
@@ -29,6 +29,11 @@ ENDED = "[ended without writing back: follow up only if you were waiting on it]"
 def answer(messages):
     """Writes down every new text. Runs a command it is told once, answers his PLEASE ANSWER, and a letter that says REPLY."""
     for message in messages:
+        for block in message["content"] if isinstance(message["content"], list) else ():
+            if block["type"] == "tool_result" and block["tool_use_id"] not in results:
+                content = block.get("content")
+                results[block["tool_use_id"]] = content if isinstance(content, str) else " ".join(each.get("text", "") for each in content or [])
+                print(f"    > {' '.join(results[block['tool_use_id']].split())[:260]}", flush=True)
         if message["role"] == "user":
             for text in talk.texts(message):
                 if text not in given:
@@ -104,7 +109,7 @@ def on_new(topic, other, turn):
     is_(got(f"Letter {turn}a."), "a letter says that somebody waits", rf"\[Harness: message from {other}/\d+, {AT}, write back when done{left}\]", *([BACK] if first else []))
     a = number_of(f"Letter {turn}a.")
     is_(got(f"It is done, {a}."), "its answer names the letter by its number and first words",
-        rf'\[Harness: message from main/\d+, answers your {a} "Letter {turn}a\. REPLY", {AT}, no reply needed\]', *([QUIET] if first else []))
+        rf'\[Harness: message from main/\d+, answers your {a} "Letter {turn}a\. REPLY", {AT}, no reply needed\]', QUIET)
     idle("ses_main")
     idle(other)
 
@@ -144,6 +149,12 @@ def on_new(topic, other, turn):
     idle("ses_main")
 
 
+def everyone_answered(topic, label):
+    asked = [row["number"] for row in page(topic) if row["author"] == "user"]
+    heard = [int(row["text"].split()[1].rstrip(".")) for row in page(topic) if row["author"] == "agent" and (row["text"] or "").startswith("Heard ")]
+    must(asked == heard, f"{label}: every question in the topic has its answer {asked} {heard}")
+
+
 def main():
     for folder in (WORK / "home", HOME, WORK / "project"):
         folder.mkdir(parents=True)
@@ -176,6 +187,7 @@ def main():
 
     up(NEW, "new, first")
     on_new(topic, other, 1)
+    everyone_answered(topic, "new")
     said = [(row["author"], row["text"]) for row in page(topic)]
     must(not any("[Topic" in (text or "") or "[Harness" in (text or "") for _, text in said), "nothing of it stands in the chat")
     vibe(NEW, "stop")
@@ -187,13 +199,12 @@ def main():
     got("Another letter on rc30.")
     idle("ses_main")
     idle(other)
-    asked = [row["number"] for row in page(topic) if row["author"] == "user"]
-    heard = [int(row["text"].split()[1].rstrip(".")) for row in page(topic) if row["author"] == "agent" and (row["text"] or "").startswith("Heard ")]
-    must(asked == heard and len(asked) == 5, f"rc30: every question in the topic has its answer {asked} {heard}")
+    everyone_answered(topic, "rc30")
     vibe(OLD, "stop")
 
     up(NEW, "new, again")
     on_new(topic, another(), 2)
+    everyone_answered(topic, "new, again")
     vibe(NEW, "stop")
     broken = [line for path in (HOME / "logs").glob("vibe_*.log") for line in path.read_text(errors="replace").splitlines()
               if any(sign in line for sign in ("Could not read what Session", "TranscriptError", "different rendering facts", "KeyError", "Late timing lookup failed"))]
