@@ -1,0 +1,23 @@
+name: One check of backends
+on:
+  push:
+    branches: [check/backends]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+      - run: uv sync --locked --no-install-project --python 3.12
+      - run: |
+          mkdir out
+          # Each file in a process of its own, as in CI.
+          printf '%s\n' tests/scenarios/permissions/test_effective_target_preflight.py tests/test_agent_input.py tests/test_agent_mailbox.py tests/test_agent_messages.py tests/test_antigravity_agent.py tests/test_antigravity_parity.py tests/test_background_work_banner.py tests/test_bot_cli.py tests/test_bot_harness_delivery.py tests/test_bot_prompts.py tests/test_caller_context.py tests/test_carry_members.py tests/test_claude_agent_initiated_turn.py tests/test_claude_agent_sessions.py tests/test_cli_agent_run_schema.py tests/test_cli_control_requests.py tests/test_cli_mutation_control_requests.py tests/test_cli_send.py tests/test_cli_subcommand_modules.py tests/test_cli_task_command.py tests/test_closing_slip.py tests/test_codex_agent.py tests/test_context_save.py tests/test_delegation_safety_net.py tests/test_every_session_speaks.py tests/test_harness_failure_owner.py tests/test_harness_failure_retry.py tests/test_harness_failure_visibility.py tests/test_harness_skill_guidance.py tests/test_late_harness_inputs.py tests/test_letters_cli.py tests/test_mention_resolution.py tests/test_message_delivery_authority.py tests/test_message_dispatcher_interim.py tests/test_message_dispatcher_result_fallback.py tests/test_message_dispatcher_scheduled.py tests/test_message_dispatcher_turn_end.py tests/test_one_line_header.py tests/test_other_backends_speak.py tests/test_partner_speech.py tests/test_partner_topic_quota.py tests/test_partner_topic_talk.py tests/test_quota_callers.py tests/test_quota_continuation.py tests/test_quota_wait_queue.py tests/test_reactions.py tests/test_room_cards.py tests/test_room_revisions.py tests/test_rooms.py tests/test_session_delivery_fsm.py tests/test_session_model_cli.py tests/test_session_plans.py tests/test_speaking_a_cli_and_headers.py tests/test_speaking_texts.py tests/test_speech_route.py tests/test_terminal_emit_commit.py tests/test_terminalize_turn_offloop.py tests/test_topic_place.py tests/test_vault_request_callbacks.py tests/test_vibe_cli.py tests/test_vibey_agent.py tests/test_who.py tests/test_who_digest.py tests/test_workspace_system_session.py  | xargs -P 4 -I{} sh -c 'f=out/$(echo {} | tr / _).txt; .venv/bin/python -m pytest -q --tb=short {} > $f 2>&1 && tail -1 $f || echo {} >> failed'
+          [ ! -f failed ] || { for f in $(cat failed); do echo "##### $f"; tail -400 out/$(echo $f | tr / _).txt; done; exit 1; }
