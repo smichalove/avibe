@@ -32,7 +32,10 @@ jobs:
           gh release download "$OLD_TAG" --repo "$GITHUB_REPOSITORY" --pattern '*-py3-none-any.whl' --dir wheels/old
           echo "$OLD_SHA256  $(ls wheels/old/*.whl)" | shasum -a 256 -c
           if [[ -n "$NEW_TAG" ]]; then gh release download "$NEW_TAG" --repo "$GITHUB_REPOSITORY" --pattern '*-py3-none-any.whl' --dir wheels/new
-          else gh run download "$NEW_RUN" --repo "$GITHUB_REPOSITORY" --name vibe-wheel-linux --dir wheels/new; fi
+          else gh run download "$NEW_RUN" --repo "$GITHUB_REPOSITORY" --name "$NEW_NAME" --dir wheels/new; fi
+          # The artifact may hold more than the wheel; what is installed is the wheel with this digest and no other.
+          find wheels/new -name '*.whl' -mindepth 2 -exec mv {} wheels/new/ \;
+          echo "$NEW_SHA256  $(ls wheels/new/*.whl)" | shasum -a 256 -c
           shasum -a 256 wheels/*/*.whl | tee -a "$GITHUB_STEP_SUMMARY"
           for one in old new; do
             uv venv --python 3.12 "$RUNNER_TEMP/$one"
