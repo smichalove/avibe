@@ -89,18 +89,19 @@ def number_of(words):
 def on_new(topic, other, turn):
     """Every kind of input; ``turn``: which visit to the new version this is. What was said on an earlier one is still seen."""
     first = turn == 1
+    left = "" if first else ", 1 unread"  # Kept on the first visit, and nobody has read it since.
     write(topic, f"Spoken {turn}a. PLEASE ANSWER", input="voice")
     lines = got(f"Spoken {turn}a.")
     hint = [f"[No title yet. Once the subject is clear: vibe topic title {topic} 'short title']"]
     # On the second visit rc30 has said the older words for it meanwhile; its own of the first visit still count.
-    is_(lines, "a spoken message: its line, and what explains it" + ("" if first else " not again"), rf"\[Topic {topic}/\d+, {AT}, voice\]", *([*hint, VOICE] if first else []))
+    is_(lines, "a spoken message: its line, and what explains it" + ("" if first else " not again"), rf"\[Topic {topic}/\d+, {AT}, voice{left}\]", *([*hint, VOICE] if first else []))
     idle("ses_main")
     write(topic, f"Spoken {turn}b. PLEASE ANSWER", input="voice")
-    is_(got(f"Spoken {turn}b."), "the next spoken message: its line alone", rf"\[Topic {topic}/\d+, {AT}, voice\]")
+    is_(got(f"Spoken {turn}b."), "the next spoken message: its line alone", rf"\[Topic {topic}/\d+, {AT}, voice{left}\]")
     idle("ses_main")
 
     order(other, f"vibe send main <<'M'\nLetter {turn}a. REPLY\nM")
-    is_(got(f"Letter {turn}a."), "a letter says that somebody waits", rf"\[Harness: message from {other}/\d+, {AT}, write back when done\]", *([BACK] if first else []))
+    is_(got(f"Letter {turn}a."), "a letter says that somebody waits", rf"\[Harness: message from {other}/\d+, {AT}, write back when done{left}\]", *([BACK] if first else []))
     a = number_of(f"Letter {turn}a.")
     is_(got(f"It is done, {a}."), "its answer names the letter by its number and first words",
         rf'\[Harness: message from main/\d+, answers your {a} "Letter {turn}a\. REPLY", {AT}, no reply needed\]', *([QUIET] if first else []))
@@ -117,7 +118,7 @@ def on_new(topic, other, turn):
     go.set()
     lines = got(f"Letter {turn}b.")
     is_(lines, "two letters that waited together: each says what is so for it",
-        rf"\[Harness: message from {other}/{b}, written (\d\d-\d\d )?\d\d:\d\d, 24 minutes late, write back when done; message from {other}/{c}, write back when done, {AT}\]", *([LATE] if first else []))
+        rf"\[Harness: message from {other}/{b}, written (\d\d-\d\d )?\d\d:\d\d, 24 minutes late, write back when done; message from {other}/{c}, write back when done, {AT}{left}\]", *([LATE] if first else []))
     must(sum(f"Letter {turn}c." in text for text in given) >= 1, "both of them are there")
     idle("ses_main")
     order("ses_main", f"vibe send {other} <<'M'\nLetter {turn}d that nobody answers.\nM")
@@ -126,7 +127,7 @@ def on_new(topic, other, turn):
     receipts.append(text)
     print("\n".join(f"    | {line}" for line in text.splitlines()), flush=True)
     is_([line for line in text.splitlines() if line.startswith("[")], "a letter that was never answered: the receipt says so in its line",
-        rf'\[Harness: read receipt from #<{other}>( "[^"]*")?, {AT}, ended without writing back(, its last reply is below)?\]', *([ENDED] if first else []))
+        rf'\[Harness: read receipt from #<{other}>( "[^"]*")?, {AT}, ended without writing back(, its last reply is below)?{left}\]', *([ENDED] if first else []))
     idle("ses_main")
 
     order(other, f"vibe send main --when later <<'M'\nKept {turn}.\nM")
@@ -156,8 +157,14 @@ def main():
     api("settings/experimental/topic-list", {"enabled": True}, "PUT")
     topic = api("sessions", {"partner": "main", "project_id": None})["id"]
     project = api("projects", {"folder_path": str(WORK / "project")})
-    other = api("sessions", {"agent_backend": "vibey", "project_id": project.get("project", project)["id"], "model": MODEL})["id"]
-    api(f"sessions/{other}", {"model": MODEL}, "PATCH")
+
+    def another():
+        """An ordinary Session. A fresh one for each visit: who was once asked by the partner reports to it, and is owed nothing."""
+        made = api("sessions", {"agent_backend": "vibey", "project_id": project.get("project", project)["id"], "model": MODEL})["id"]
+        api(f"sessions/{made}", {"model": MODEL}, "PATCH")
+        return made
+
+    other = another()
     write(topic, "Tea on rc30. PLEASE ANSWER", input="voice")
     old = got("Tea on rc30.")
     must(old[0].startswith(f"[Topic {topic}/") and len(old) >= 4, "rc30: the lines of today")
@@ -180,11 +187,13 @@ def main():
     got("Another letter on rc30.")
     idle("ses_main")
     idle(other)
-    must(sum(row["author"] == "agent" for row in page(topic)) == 5, "rc30: every question in the topic has its answer")
+    asked = [row["number"] for row in page(topic) if row["author"] == "user"]
+    heard = [int(row["text"].split()[1].rstrip(".")) for row in page(topic) if row["author"] == "agent" and (row["text"] or "").startswith("Heard ")]
+    must(asked == heard and len(asked) == 5, f"rc30: every question in the topic has its answer {asked} {heard}")
     vibe(OLD, "stop")
 
     up(NEW, "new, again")
-    on_new(topic, other, 2)
+    on_new(topic, another(), 2)
     vibe(NEW, "stop")
     broken = [line for path in (HOME / "logs").glob("vibe_*.log") for line in path.read_text(errors="replace").splitlines()
               if any(sign in line for sign in ("Could not read what Session", "TranscriptError", "different rendering facts", "KeyError", "Late timing lookup failed"))]
