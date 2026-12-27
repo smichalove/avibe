@@ -71,12 +71,20 @@ def in_step(label):
     must((missing, left) == (0, 0), f"{label}: the copy has every word as it stands now, and none that is gone ({missing}, {left})")
 
 
+def quiet():
+    if MODEL_THERE[0]:
+        settled()
+    else:
+        time.sleep(5)
+
+
 def past(talk_, chats):
     """A long past, written with the service stopped: what the update has to copy."""
     rng, words = random.Random(7), "tomato basil oven salt bread lemon river train window paper 番茄 面包 火车 今天 明天 可以 不行".split()
     with sqlite3.connect(HOME / "state" / "vibe.sqlite") as conn:
         conn.row_factory = sqlite3.Row
-        templates = [dict(conn.execute("SELECT * FROM messages WHERE session_id = ? AND author = ? LIMIT 1", (talk_, author)).fetchone()) for author in ("user", "agent")]
+        his = dict(conn.execute("SELECT * FROM messages WHERE session_id = ? AND author = 'user' LIMIT 1", (talk_,)).fetchone())
+        templates = [his, {**his, "author": "agent", "type": "result", "source": "agent", "author_id": None, "author_name": None}]
         columns = list(templates[0])
         batch = []
         for n in range(PAST):
@@ -98,9 +106,13 @@ def past(talk_, chats):
         conn.executemany(f"INSERT INTO messages ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})", batch)
 
 
+#: Whether the partner has a model on this machine. A hosted Mac does not take the stand-in; then only he says something.
+MODEL_THERE = [True]
+
+
 def answered(chat, words):
     mine = say(chat, words + " PLEASE ANSWER")
-    return mine, heard(chat, mine)
+    return mine, heard(chat, mine) if MODEL_THERE[0] else mine
 
 
 def main():
@@ -110,14 +122,21 @@ def main():
     subprocess.run([f"{OLD}/bin/python", "-c", talk.SEED], env=env(OLD), cwd=WORK, check=True, timeout=60)
 
     up(OLD, "rc30, first")
-    until(lambda: talk.model_source() or True, 240, "the stand-in is a source")
+    try:
+        until(lambda: talk.model_source() or True, 90, "the stand-in is a source")
+    except SystemExit as why:
+        if sys.platform != "darwin":
+            raise
+        MODEL_THERE[0] = False
+        print(f"    NO MODEL ON THIS MACHINE, so only he says something: {str(why).splitlines()[0]}", flush=True)
     api("sessions/main")
-    api("sessions/ses_main", {"model": MODEL}, "PATCH")
+    if MODEL_THERE[0]:
+        api("sessions/ses_main", {"model": MODEL}, "PATCH")
     api("settings/experimental/topic-list", {"enabled": True}, "PUT")
     chats = [api("sessions", {"partner": "main", "project_id": None})["id"] for _ in range(3)]  # He talks in these.
     long = [api("sessions", {"partner": "main", "project_id": None})["id"] for _ in range(3)]  # The long past stands in those.
     answered(chats[0], "Apfelmus on rc30.")
-    settled()
+    quiet()
     vibe(OLD, "stop")
     past(chats[0], long)
     up(OLD, "rc30, with a long past")
@@ -139,13 +158,13 @@ def main():
     in_step("new, full")
     same(before, everything(NEW, "new, full"), "new, full")
     must(found(NEW, "Quittengelee") == found(NEW, "Apfelmus") == (1, True), "new, full: what he said on either version is found, by the command and by the page")
-    settled()
+    quiet()
     vibe(NEW, "stop")
 
     up(OLD, "rc30, way back")
     same(before, everything(OLD, "rc30, way back"), "rc30 on the newer database")
     _, reply = answered(chats[1], "Rhabarber on the way back.")
-    settled()
+    quiet()
     done = subprocess.run([f"{OLD}/bin/vibe", "data", "query", "--sql", "SELECT 1 AS one"], env=env(OLD), cwd=WORK, capture_output=True, text=True, timeout=60)
     must(done.returncode == 0 and found(OLD, "Rhabarber") == (1, True) and found(OLD, "Quittengelee") == (1, True), "rc30: what was said on either version is found")
     # An older version changes a word of a message and takes one away; it knows nothing of the copy.
@@ -165,7 +184,7 @@ def main():
          "new: what rc30 wrote and changed meanwhile is found")
     answered(chats[2], "Mirabellen at the end.")
     must(found(NEW, "Mirabellen") == (1, True), "new: and what is said now")
-    settled()
+    quiet()
     vibe(NEW, "stop")
     broken = [line for path in (HOME / "logs").glob("vibe_*.log") for line in path.read_text(errors="replace").splitlines()
               if any(sign in line for sign in ("copy of the words failed", "index maintenance failed", "IntegrityError", "no such column", "no such table", "malformed"))]
