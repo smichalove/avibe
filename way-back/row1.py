@@ -78,41 +78,16 @@ def quiet():
         time.sleep(5)
 
 
-def past(talk_, chats):
+def past(chats):
     """A long past, written with the service stopped: what the update has to copy."""
     rng, words = random.Random(7), "tomato basil oven salt bread lemon river train window paper 番茄 面包 火车 今天 明天 可以 不行".split()
-    with sqlite3.connect(HOME / "state" / "vibe.sqlite") as conn:
-        conn.row_factory = sqlite3.Row
-        his = dict(conn.execute("SELECT * FROM messages WHERE session_id = ? AND author = 'user' LIMIT 1", (talk_,)).fetchone())
-        templates = [his, {**his, "author": "agent", "type": "result", "source": "agent", "author_id": None, "author_name": None}]
-        columns = list(templates[0])
-        batch = []
-        for n in range(PAST):
-            row = dict(templates[n % 2])
-            text = " ".join(rng.choices(words, k=rng.randint(6, 60)))
-            if n % 30_000 == 11:
-                text += " Zwiebelkuchen"
-            if n % 30_000 == 12:
-                text += " 蘑菇汤"
-            if n % 30_000 == 13:
-                text += " aqzb"
-            at = f"2026-12-{1 + n // 4000:02d}T{(n // 167) % 24:02d}:{(n // 3) % 60:02d}:{n % 60:02d}.{n % 1000:03d}000Z"
-            row.update(id=f"past{n:07d}", session_id=chats[n % len(chats)], content_text=text, content_json=json.dumps({"text": text}, ensure_ascii=False),
-                       created_at=at, updated_at=at, delivered_at=at, read_at=at)
-            for key in ("native_message_id", "context_seq", "parent_native_message_id"):
-                if key in row:
-                    row[key] = None
-            batch.append([row[key] for key in columns])
-        conn.executemany(f"INSERT INTO messages ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})", batch)
-
-
-#: Whether the partner has a model on this machine. A hosted Mac does not take the stand-in; then only he says something.
-MODEL_THERE = [True]
-
-
-def answered(chat, words):
-    mine = say(chat, words + " PLEASE ANSWER")
-    return mine, heard(chat, mine) if MODEL_THERE[0] else mine
+    planted, batch = {11: " Zwiebelkuchen", 12: " 蘑菇汤", 13: " aqzb"}, []
+    for n in range(PAST):
+        text = " ".join(rng.choices(words, k=rng.randint(6, 60))) + planted.get(n % 30_000, "")
+        at = f"2026-12-{1 + n // 4000:02d}T{(n // 167) % 24:02d}:{(n // 3) % 60:02d}:{n % 60:02d}.{n % 1000:03d}000Z"
+        batch.append(row_of(f"past{n:07d}", chats[n % len(chats)], ("user", "agent")[n % 2], text, at))
+    with sqlite3.connect(HOME / "state" / "vibe.sqlite", timeout=30) as conn:
+        conn.executemany(INSERT, batch)
 
 
 def main():
@@ -128,7 +103,7 @@ def main():
         if sys.platform != "darwin":
             raise
         MODEL_THERE[0] = False
-        print(f"    NO MODEL ON THIS MACHINE, so only he says something: {str(why).splitlines()[0]}", flush=True)
+        print(f"    NO MODEL ON THIS MACHINE, so his words are written into the database: {str(why).splitlines()[0]}", flush=True)
     api("sessions/main")
     if MODEL_THERE[0]:
         api("sessions/ses_main", {"model": MODEL}, "PATCH")
@@ -138,7 +113,7 @@ def main():
     answered(chats[0], "Apfelmus on rc30.")
     quiet()
     vibe(OLD, "stop")
-    past(chats[0], long)
+    past(long)
     up(OLD, "rc30, with a long past")
     before = everything(OLD, "rc30")
     must([len(before[name]) for name in ASKED][:4] == [3, 3, 3, 100] and all(before.values()), "rc30 finds what was planted: three of each rare one")
