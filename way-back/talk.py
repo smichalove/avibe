@@ -140,7 +140,9 @@ api = Web()
 def env(venv):
     return {**{k: os.environ[k] for k in ("LANG", "TERM") if k in os.environ}, "PATH": f"{venv}/bin:/usr/local/bin:/usr/bin:/bin",
             "HOME": str(WORK / "home"), "AVIBE_HOME": str(HOME), "VIBE_SHOW_RUNTIME_OFFLINE": "1", "VIBE_ASKILL_AUTO_UPDATE": "0",
-            "VIBE_INSTALL_SKIP_ASKILL": "1"}
+            "VIBE_INSTALL_SKIP_ASKILL": "1",
+            # On a Mac the key store is the Keychain of the real home, which a throwaway home does not have.
+            **({"AVAULT_STORE": "file", "AVAULT_HOME": str(WORK / "avault")} if sys.platform == "darwin" else {})}
 
 
 def vibe(venv, *words):
