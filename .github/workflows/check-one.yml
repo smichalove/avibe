@@ -1,0 +1,23 @@
+name: One check of idle-words
+on:
+  push:
+    branches: [check/idle-words]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+      - run: uv sync --locked --no-install-project --python 3.12
+      - run: |
+          mkdir out
+          # Each file in a process of its own, as in CI.
+          printf '%s\n' tests/test_quota_callers.py tests/test_delegation_safety_net.py tests/test_one_line_header.py | xargs -P 4 -I{} sh -c 'f=out/$(echo {} | tr / _).txt; .venv/bin/python -m pytest -q --tb=short {} > $f 2>&1 && tail -1 $f || echo {} >> failed'
+          [ ! -f failed ] || { for f in $(cat failed); do echo "##### $f"; tail -400 out/$(echo $f | tr / _).txt; done; exit 1; }
