@@ -90,6 +90,28 @@ def past(chats):
         conn.executemany(INSERT, batch)
 
 
+#: Whether the partner has a model on this machine. A hosted Mac does not take the stand-in, and a service without a model
+#: takes no message: then his words are written straight into the database, as an older version would, behind the back of the copy.
+MODEL_THERE = [True]
+COLUMNS = ("id", "session_id", "platform", "author", "type", "source", "content_text", "content_json", "metadata_json", "created_at", "updated_at", "delivered_at", "read_at")
+INSERT = f"INSERT INTO messages ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})"
+
+
+def row_of(key, chat, author, words, at):
+    kind, source = ("user", "user") if author == "user" else ("result", "agent")
+    return (key, chat, "avibe", author, kind, source, words, json.dumps({"text": words}, ensure_ascii=False), "{}", at, at, at, at)
+
+
+def answered(chat, words):
+    if MODEL_THERE[0]:
+        mine = say(chat, words + " PLEASE ANSWER")
+        return mine, heard(chat, mine)
+    at = time.strftime("%Y-%m-%dT%H:%M:%S.000000Z", time.gmtime())
+    with sqlite3.connect(HOME / "state" / "vibe.sqlite", timeout=30) as conn:
+        conn.execute(INSERT, row_of(f"said{time.time_ns()}", chat, "user", words, at))
+    return words, words
+
+
 def main():
     for folder in (WORK / "home", HOME):
         folder.mkdir(parents=True)
