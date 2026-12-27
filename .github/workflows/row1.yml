@@ -1,0 +1,42 @@
+name: Every word is found over update and way back
+
+# Runs only on this branch: rc30, new, rc30, new, one made-up home with a long past. Nothing leaves the runner.
+on:
+  push:
+    branches: [check/row1-search-words]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  row1:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source way-back/wheels.env
+          mkdir -p wheels/old wheels/new
+          gh release download "$OLD_TAG" --repo "$GITHUB_REPOSITORY" --pattern '*-py3-none-any.whl' --dir wheels/old
+          echo "$OLD_SHA256  $(ls wheels/old/*.whl)" | shasum -a 256 -c
+          if [[ -n "$NEW_TAG" ]]; then gh release download "$NEW_TAG" --repo "$GITHUB_REPOSITORY" --pattern '*-py3-none-any.whl' --dir wheels/new
+          else gh run download "$NEW_RUN" --repo "$GITHUB_REPOSITORY" --name vibe-wheel-linux --dir wheels/new; fi
+          shasum -a 256 wheels/*/*.whl | tee -a "$GITHUB_STEP_SUMMARY"
+          for one in old new; do
+            uv venv --python 3.12 "$RUNNER_TEMP/$one"
+            uv pip install --python "$RUNNER_TEMP/$one/bin/python" wheels/$one/*.whl
+          done
+          "$RUNNER_TEMP/new/bin/python" way-back/row1.py "$RUNNER_TEMP/old" "$RUNNER_TEMP/new" "$RUNNER_TEMP/work" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
