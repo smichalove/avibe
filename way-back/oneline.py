@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import talk  # noqa: E402
 from talk import HOME, MODEL, NEW, OLD, WORK, api, must, page, rows, until, up, vibe  # noqa: E402
 
-go, given, ran = threading.Event(), [], set()
+go, given, ran, receipts = threading.Event(), [], set(), []
 go.set()
 AT = r"20\d\d-\d\d-\d\d \d\d:\d\d UTC[+-]\d\d:\d\d"
 VOICE = "[voice: may contain speech-recognition errors]"
@@ -102,7 +102,7 @@ def on_new(topic, other, turn):
     order(other, f"vibe send main <<'M'\nLetter {turn}a. REPLY\nM")
     is_(got(f"Letter {turn}a."), "a letter says that somebody waits", rf"\[Harness: message from {other}/\d+, {AT}, write back when done\]", *([BACK] if first else []))
     a = number_of(f"Letter {turn}a.")
-    is_(got(f"It is done, {a}."), "its answer names the letter by its number and first words, and owes nothing",
+    is_(got(f"It is done, {a}."), "its answer names the letter by its number and first words",
         rf'\[Harness: message from main/\d+, answers your {a} "Letter {turn}a\. REPLY", {AT}, no reply needed\]', *([QUIET] if first else []))
     idle("ses_main")
     idle(other)
@@ -120,9 +120,14 @@ def on_new(topic, other, turn):
         rf"\[Harness: message from {other}/{b}, written (\d\d-\d\d )?\d\d:\d\d, 24 minutes late, write back when done; message from {other}/{c}, write back when done, {AT}\]", *([LATE] if first else []))
     must(sum(f"Letter {turn}c." in text for text in given) >= 1, "both of them are there")
     idle("ses_main")
-    is_(until(lambda: next((text.splitlines() for text in reversed(given) if text.startswith("[Harness: read receipt from @<bot:main>")), None), 120, "the receipt"),
-        "a letter that was never answered: the receipt says so in its line", rf"\[Harness: read receipt from @<bot:main>, {AT}, ended without writing back(, its last reply is below)?\]", *([ENDED] if first else []))
+    order("ses_main", f"vibe send {other} <<'M'\nLetter {turn}d that nobody answers.\nM")
     idle(other)
+    text = until(lambda: next((text for text in reversed(given) if text.lstrip().startswith(f"[Harness: read receipt from #<{other}>") and text not in receipts), None), 150, "the receipt")
+    receipts.append(text)
+    print("\n".join(f"    | {line}" for line in text.splitlines()), flush=True)
+    is_([line for line in text.splitlines() if line.startswith("[")], "a letter that was never answered: the receipt says so in its line",
+        rf'\[Harness: read receipt from #<{other}>( "[^"]*")?, {AT}, ended without writing back(, its last reply is below)?\]', *([ENDED] if first else []))
+    idle("ses_main")
 
     order(other, f"vibe send main --when later <<'M'\nKept {turn}.\nM")
     idle(other)
