@@ -41,19 +41,19 @@ def answer(messages):
     said = "\n".join(talk.texts(messages[-1])) if messages[-1]["role"] == "user" else ""
     if "HOLD" in said:
         go.wait(170)
-    everything = "\n".join(text for message in messages if message["role"] == "user" for text in talk.texts(message))
-    for number, command in re.findall(r"RUN:(\d+):([A-Za-z0-9+/=]+)", everything):
-        if number not in ran:
-            ran.add(number)
-            return base64.b64decode(command).decode()
-    for chat, number in re.findall(r"\[Topic (\S+?)/(\d+)[^\n]*\n(?:[^\n]*\n)*?[^\n]*PLEASE ANSWER", everything):
-        if (chat, number) not in ran:
-            ran.add((chat, number))
-            return f"vibe send {chat}/{number} <<'M'\nHeard {number}.\nM"
-    for sender, number in re.findall(r"message from (\S+?)/(\d+)[^\n]*\n(?:[^\n]*\n)*?[^\n]*REPLY", everything):
-        if (sender, number) not in ran:
-            ran.add((sender, number))
-            return f"vibe send {sender}/{number} --no-reply <<'M'\nIt is done, {number}.\nM"
+    # One input at a time: each has its own header, and its words belong to that one.
+    for text in (text for message in messages if message["role"] == "user" for text in talk.texts(message)):
+        for number, command in re.findall(r"RUN:(\d+):([A-Za-z0-9+/=]+)", text):
+            if number not in ran:
+                ran.add(number)
+                return base64.b64decode(command).decode()
+        his, letter = re.search(r"\[Topic (\S+?)/(\d+)", text), re.search(r"message from ([^\s/]+)/(\d+)", text)
+        if his and "PLEASE ANSWER" in text and his.groups() not in ran:
+            ran.add(his.groups())
+            return f"vibe send {his[1]}/{his[2]} <<'M'\nHeard {his[2]}.\nM"
+        if letter and "REPLY" in text and letter.groups() not in ran:
+            ran.add(letter.groups())
+            return f"vibe send {letter[1]}/{letter[2]} --no-reply <<'M'\nIt is done, {letter[2]}.\nM"
     return None
 
 
@@ -118,6 +118,8 @@ def on_new(topic, other, turn):
     until(lambda: any(f"HOLD {turn}" in text for text in given), 60, "the partner is busy")
     order(other, f"vibe send main --when next <<'M'\nLetter {turn}b.\nM\nvibe send main --when next <<'M'\nLetter {turn}c.\nM")
     b, c = number_of(f"Letter {turn}b."), number_of(f"Letter {turn}c.")
+    until(lambda: rows("SELECT count(*) FROM message_deliveries d JOIN agent_runs r ON r.delivery_id = d.id JOIN agent_messages m ON m.run_id = r.id "
+                       "WHERE d.state = 'queued' AND m.number IN (?, ?)", b, c)[0][0] == 2, 30, "both letters wait")
     with sqlite3.connect(HOME / "state" / "vibe.sqlite", timeout=30) as conn:  # The first of them has waited for 24 minutes.
         assert conn.execute("UPDATE agent_runs SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-24 minutes') WHERE id = (SELECT run_id FROM agent_messages WHERE number = ?)", (b,)).rowcount == 1
     go.set()
