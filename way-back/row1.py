@@ -71,12 +71,12 @@ def in_step(label):
     must((missing, left) == (0, 0), f"{label}: the copy has every word as it stands now, and none that is gone ({missing}, {left})")
 
 
-def past(chats):
+def past(talk_, chats):
     """A long past, written with the service stopped: what the update has to copy."""
     rng, words = random.Random(7), "tomato basil oven salt bread lemon river train window paper 番茄 面包 火车 今天 明天 可以 不行".split()
     with sqlite3.connect(HOME / "state" / "vibe.sqlite") as conn:
         conn.row_factory = sqlite3.Row
-        templates = [dict(conn.execute("SELECT * FROM messages WHERE session_id = ? AND author = ? LIMIT 1", (chats[0], author)).fetchone()) for author in ("user", "agent")]
+        templates = [dict(conn.execute("SELECT * FROM messages WHERE session_id = ? AND author = ? LIMIT 1", (talk_, author)).fetchone()) for author in ("user", "agent")]
         columns = list(templates[0])
         batch = []
         for n in range(PAST):
@@ -114,11 +114,12 @@ def main():
     api("sessions/main")
     api("sessions/ses_main", {"model": MODEL}, "PATCH")
     api("settings/experimental/topic-list", {"enabled": True}, "PUT")
-    chats = [api("sessions", {"partner": "main", "project_id": None})["id"] for _ in range(3)]
+    chats = [api("sessions", {"partner": "main", "project_id": None})["id"] for _ in range(3)]  # He talks in these.
+    long = [api("sessions", {"partner": "main", "project_id": None})["id"] for _ in range(3)]  # The long past stands in those.
     answered(chats[0], "Apfelmus on rc30.")
     settled()
     vibe(OLD, "stop")
-    past(chats)
+    past(chats[0], long)
     up(OLD, "rc30, with a long past")
     before = everything(OLD, "rc30")
     must([len(before[name]) for name in ASKED][:4] == [3, 3, 3, 100] and all(before.values()), "rc30 finds what was planted: three of each rare one")
