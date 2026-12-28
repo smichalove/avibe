@@ -58,7 +58,7 @@ jobs:
           done
           (cd ui && npm ci && npm run build)
           t=$SECONDS
-          (cd ui && AVIBE_SMOKE_PYTHON="$GITHUB_WORKSPACE/.venv/bin/python" AVIBE_STAGED_MODEL_HUB_ENGINE_DIR="$STAGE_HOME/runtime/model-hub/engine" RC37_F_PHASE=seed_rc37 RC37_F_HOME="$SHARED_HOME" npx playwright test --config=playwright.rc36-row9.config.ts --project=webkit e2e/main-flow-smoke/rc37-r5-f-way-back-up.spec.ts)
+          (cd ui && AVIBE_SMOKE_PYTHON="$GITHUB_WORKSPACE/.venv/bin/python" AVIBE_STAGED_MODEL_HUB_ENGINE_DIR="$STAGE_HOME/runtime/model-hub/engine" RC37_F_PHASE=seed_rc37 RC37_F_HOME="$SHARED_HOME" npx playwright test --config=playwright.rc37-row5.config.ts --project=webkit e2e/main-flow-smoke/rc37-r5-f-way-back-up.spec.ts)
           rc=$?
           printf "F-seed-rc37\t%s\t%s\n" "$rc" "$((SECONDS - t))" >> "$OUT"
           [ "$rc" -ne 0 ] && failed=1
@@ -73,11 +73,11 @@ jobs:
             ui/e2e/main-flow-smoke/rc35Row6Client.ts \
             ui/e2e/main-flow-smoke/rc36Row9Client.ts \
             ui/e2e/main-flow-smoke/rc37-r5-f-way-back-up.spec.ts \
-            ui/playwright.rc36-row9.config.ts
+            ui/playwright.rc37-row5.config.ts
           uv sync --python 3.12 --locked --no-install-project --group dev
           (cd ui && npm ci && npm run build)
           t=$SECONDS
-          (cd ui && AVIBE_SMOKE_PYTHON="$GITHUB_WORKSPACE/.venv/bin/python" RC37_F_PHASE=check_rc36 RC37_F_HOME="$SHARED_HOME" npx playwright test --config=playwright.rc36-row9.config.ts --project=webkit e2e/main-flow-smoke/rc37-r5-f-way-back-up.spec.ts)
+          (cd ui && AVIBE_SMOKE_PYTHON="$GITHUB_WORKSPACE/.venv/bin/python" RC37_F_PHASE=check_rc36 RC37_F_HOME="$SHARED_HOME" npx playwright test --config=playwright.rc37-row5.config.ts --project=webkit e2e/main-flow-smoke/rc37-r5-f-way-back-up.spec.ts)
           rc=$?
           printf "F-check-rc36\t%s\t%s\n" "$rc" "$((SECONDS - t))" >> "$OUT"
           [ "$rc" -ne 0 ] && failed=1
@@ -87,7 +87,7 @@ jobs:
           uv sync --python 3.12 --locked --no-install-project --group dev
           (cd ui && npm ci && npm run build)
           t=$SECONDS
-          (cd ui && AVIBE_SMOKE_PYTHON="$GITHUB_WORKSPACE/.venv/bin/python" AVIBE_STAGED_MODEL_HUB_ENGINE_DIR="$STAGE_HOME/runtime/model-hub/engine" RC37_F_PHASE=check_rc37_up RC37_F_HOME="$SHARED_HOME" npx playwright test --config=playwright.rc36-row9.config.ts --project=webkit e2e/main-flow-smoke/rc37-r5-f-way-back-up.spec.ts)
+          (cd ui && AVIBE_SMOKE_PYTHON="$GITHUB_WORKSPACE/.venv/bin/python" AVIBE_STAGED_MODEL_HUB_ENGINE_DIR="$STAGE_HOME/runtime/model-hub/engine" RC37_F_PHASE=check_rc37_up RC37_F_HOME="$SHARED_HOME" npx playwright test --config=playwright.rc37-row5.config.ts --project=webkit e2e/main-flow-smoke/rc37-r5-f-way-back-up.spec.ts)
           rc=$?
           printf "F-check-rc37-up\t%s\t%s\n" "$rc" "$((SECONDS - t))" >> "$OUT"
           [ "$rc" -ne 0 ] && failed=1
