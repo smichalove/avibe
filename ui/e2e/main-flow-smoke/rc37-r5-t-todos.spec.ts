@@ -1,17 +1,19 @@
 /**
  * rc37 Row 5 — Point T: TO-DOS WITH #6847 (WebKit, real service, paired binding).
- *   T1: Partner asks with buttons (`---` + `[Ship blue] | [Wait tomorrow]`), message is on 待办 (:0),
- *       plus user's own whole-message mark (:1) and a selection mark (:2). Press `[Ship blue]`:
- *       BOTH :0 and :1 read as answered (`[data-todo-answered]`, `你回过了`), NEITHER struck;
- *       selection mark (:2) stays UNANSWERED!
- *   T2: Partner asks a question (:0), plus user's own whole-message mark (:1). User quotes a few
- *       words of the question and sends an answer: partner's :0 IS answered (`你回过了`) AND partner
- *       reads it named above that input; user's whole-message mark (:1) stays UNANSWERED!
- *   T3: Answer without a quote: neither partner's :0 nor user's :1 is marked answered!
+ *   T1a: Partner asks with buttons + `--todo` (:0), user adds selection mark (:1) -> press button:
+ *        :0 reads as answered (`你回过了`), not struck; selection :1 stays UNANSWERED!
+ *   T1b: Partner asks with buttons (NO `--todo`), user adds own whole-message mark (:1 via [data-bar-todo])
+ *        + selection mark (:2) -> press button:
+ *        user's whole-message :1 reads as answered (`你回过了`), not struck; selection :2 stays UNANSWERED!
+ *   T2a: Partner asks with `--todo` (:0) -> user quotes a few words and replies:
+ *        :0 reads as answered (`你回过了`) AND partner reads it named above that input!
+ *   T2b: Partner asks (NO `--todo`), user adds whole-message mark (:1) -> user quotes a few words and replies:
+ *        user's whole-message :1 stays UNANSWERED (needs whole quote)!
+ *   T3: Answer without a quote: neither partner :0 nor user whole-message :1 is marked answered!
  *   T4: 收藏: 3 messages saved at different times -> middle one unsaved -> 撤销 puts it back in its
  *       OLD middle place AT ONCE and AFTER A RELOAD; unsaved & saved again by hand -> stands ON TOP!
  *
- * When `RC37_T_EXPECT_RC36_RED=1` (run on rc36 ff34b87f42): asserts that T1 & T4 genuinely FAIL on rc36!
+ * When `RC37_T_EXPECT_RC36_RED=1` (run on rc36 ff34b87f42): verifies T1b & T4 genuinely FAIL on rc36!
  */
 
 import path from 'node:path';
@@ -116,175 +118,217 @@ test('Row 5 Point T (#6847): button & partial-quote todo answers + 收藏 Undo o
     await setUiLanguage(page, 'zh', harness as unknown as Parameters<typeof setUiLanguage>[2]);
 
     // -------------------------------------------------------------------------
-    // T1: Partner asks with buttons + --todo; user adds whole-msg mark & selection mark;
-    //     press `[Ship blue]` -> BOTH :0 and :1 answered (你回过了), NEITHER struck; selection (:2) unanswered!
+    // T1a + T1b: Partner sends TWO messages with buttons:
+    //   - T1a WITH `--todo 'T1A_PARTNER_BTN'` (:0) + user selection mark (:1)
+    //   - T1b WITHOUT `--todo`, user adds whole-msg mark (:1 via [data-bar-todo]) + selection mark (:2)
+    //   Press button on each -> partner :0 AND user whole-msg :1 both answered (`你回过了`), neither struck;
+    //   both selection marks stay UNANSWERED!
     // -------------------------------------------------------------------------
     await gotoWithRetry(page, `${origin}/chat/ses_main`, 25_000, issues);
     await expect(page.locator('[contenteditable="true"]').first()).toBeVisible({ timeout: 15_000 });
     await harness.controlPost('/__control/standin-script', {
       steps: [
         {
-          cmd: `printf 'Should we deploy the blue build today? Pick one option.\\n---\\n[Ship blue] | [Wait tomorrow]' | vibe send main --todo 'T1_BTN_QUESTION'`,
+          cmd: [
+            `printf 'Should we deploy the blue build today? Pick one option.\\n---\\n[Ship blue] | [Wait blue]' | vibe send main --todo 'T1A_PARTNER_BTN'`,
+            `printf 'Should we enable the green flag now? Pick one option.\\n---\\n[Enable green] | [Hold green]' | vibe send main`,
+          ].join(' && '),
           hold_after: false,
         },
       ],
     });
     await page.locator('[contenteditable="true"]').first().click();
-    await page.keyboard.type('Trigger T1 buttons question', { delay: 8 });
+    await page.keyboard.type('Trigger T1 buttons questions', { delay: 8 });
     await page.locator(SEND_SEL).last().click();
-    const t1Row = page.locator('[data-message-id]').filter({ hasText: 'Should we deploy the blue build today?' }).last();
-    await expect(t1Row).toBeVisible({ timeout: 30_000 });
-    const t1MsgId = (await t1Row.getAttribute('data-message-id'))!;
-    observations['t1-msg-id'] = t1MsgId;
 
-    // Add user's whole-message to-do mark (:1) via bubble click -> [data-bar-todo]
-    await t1Row.locator('[data-message-bubble]').first().click();
-    const barTodo1 = page.locator('[data-bar-todo]').first();
-    await expect(barTodo1).toBeVisible({ timeout: 8_000 });
-    await barTodo1.click();
-    await page.waitForTimeout(300);
+    const t1aRow = page.locator('[data-message-id]').filter({ hasText: 'Should we deploy the blue build today?' }).last();
+    const t1bRow = page.locator('[data-message-id]').filter({ hasText: 'Should we enable the green flag now?' }).last();
+    await expect(t1aRow).toBeVisible({ timeout: 30_000 });
+    await expect(t1bRow).toBeVisible({ timeout: 30_000 });
+    const t1aId = (await t1aRow.getAttribute('data-message-id'))!;
+    const t1bId = (await t1bRow.getAttribute('data-message-id'))!;
+    observations['t1-msg-ids'] = { t1aId, t1bId };
 
-    // Add user's selection to-do mark (:2) on "blue build"
-    const selOk1 = await selectPhraseInMessage(page, t1MsgId, 'blue build');
-    expect(selOk1).toBe(true);
+    // On T1a: add user's selection mark (:1) on "blue build" (do NOT click [data-bar-todo] which toggles :0!)
+    expect(await selectPhraseInMessage(page, t1aId, 'blue build')).toBe(true);
     await expect(page.locator('[data-selection-todo]').first()).toBeVisible({ timeout: 8_000 });
     await page.locator('[data-selection-todo]').first().click();
     await page.waitForTimeout(300);
 
-    // Press the quick-reply button `[Ship blue]`
-    const shipBtn = page.getByRole('button', { name: 'Ship blue' }).last();
-    await expect(shipBtn).toBeVisible({ timeout: 10_000 });
-    await shipBtn.click();
+    // On T1b: add user's whole-message mark (:1) via bubble click -> [data-bar-todo], AND selection mark (:2) on "green flag"
+    await t1bRow.locator('[data-message-bubble]').first().click();
+    await expect(page.locator('[data-bar-todo]').first()).toBeVisible({ timeout: 8_000 });
+    await page.locator('[data-bar-todo]').first().click();
+    await page.waitForTimeout(300);
+    expect(await selectPhraseInMessage(page, t1bId, 'green flag')).toBe(true);
+    await expect(page.locator('[data-selection-todo]').first()).toBeVisible({ timeout: 8_000 });
+    await page.locator('[data-selection-todo]').first().click();
+    await page.waitForTimeout(300);
+
+    // Press `[Ship blue]` on T1a, wait briefly, then press `[Enable green]` on T1b!
+    await page.getByRole('button', { name: 'Ship blue' }).last().click();
+    await page.waitForTimeout(900);
+    await page.getByRole('button', { name: 'Enable green' }).last().click();
     await page.waitForTimeout(1_200);
 
-    // Inspect /inbox 待办 for T1 marks (:0, :1, :2)
+    // Inspect /inbox 待办 for T1a (:0 answered, :1 sel unanswered) and T1b (:1 whole answered, :2 sel unanswered)
     await gotoWithRetry(page, `${origin}/inbox`, 25_000, issues);
     await page.locator('[data-inbox-filter="todo"]').first().click();
-    await expect(page.locator(`[data-todo="${t1MsgId}:0"]`)).toBeVisible({ timeout: 12_000 });
-    const t1States = await page.evaluate((mid) => {
-      const read = (n: number) => {
-        const el = document.querySelector(`[data-todo="${mid}:${n}"]`);
+    await expect(page.locator(`[data-todo="${t1aId}:0"]`)).toBeVisible({ timeout: 12_000 });
+    const t1States = await page.evaluate(({ a, b }) => {
+      const read = (id: string) => {
+        const el = document.querySelector(`[data-todo="${id}"]`);
         return {
           present: Boolean(el),
           answered: el?.hasAttribute('data-todo-answered') ?? false,
           answeredWord: el?.querySelector('[data-todo-answered-word]')?.textContent?.trim() ?? null,
         };
       };
-      return { partner0: read(0), whole1: read(1), selection2: read(2), crossedCount: document.querySelectorAll(`[data-crossed^="${mid}:"]`).length };
-    }, t1MsgId);
+      return {
+        t1a_partner0: read(`${a}:0`),
+        t1a_sel1: read(`${a}:1`),
+        t1b_whole1: read(`${b}:1`),
+        t1b_sel2: read(`${b}:2`),
+        crossedCount: document.querySelectorAll(`[data-crossed^="${a}:"], [data-crossed^="${b}:"]`).length,
+      };
+    }, { a: t1aId, b: t1bId });
     observations['t1-states'] = t1States;
     await waitAllVisibleImagesLoaded(page);
     shots.push(await saveShot(page, outDir, 'desktop-t1-button-answered.png'));
 
     const t1Pass =
-      t1States.partner0.present && t1States.partner0.answered && t1States.partner0.answeredWord === '你回过了' &&
-      t1States.whole1.present && t1States.whole1.answered && t1States.whole1.answeredWord === '你回过了' &&
-      t1States.selection2.present && !t1States.selection2.answered &&
+      t1States.t1a_partner0.present && t1States.t1a_partner0.answered && t1States.t1a_partner0.answeredWord === '你回过了' &&
+      t1States.t1a_sel1.present && !t1States.t1a_sel1.answered &&
+      t1States.t1b_whole1.present && t1States.t1b_whole1.answered && t1States.t1b_whole1.answeredWord === '你回过了' &&
+      t1States.t1b_sel2.present && !t1States.t1b_sel2.answered &&
       t1States.crossedCount === 0;
     if (!t1Pass) {
-      faults.push(`R5 T1 [#6847 button answer]: expected partner0+whole1 answered (你回过了) & selection2 unanswered & 0 struck, got ${JSON.stringify(t1States)}`);
+      faults.push(`R5 T1 [#6847 button answer]: expected t1a_partner0 & t1b_whole1 answered (你回过了), selections unanswered, 0 struck; got ${JSON.stringify(t1States)}`);
     }
 
     if (!expectRc36Red) {
       // -------------------------------------------------------------------------
-      // T2: Partial quote of question answers partner's :0 (and partner reads it named above input),
-      //     while user's whole-message mark (:1) stays UNANSWERED!
+      // T2a + T2b: Partial quote of question:
+      //   - T2a (`--todo 'T2A_PARTIAL_Q'`, :0): partial quote answers :0 (`你回过了`) AND partner reads it named above input!
+      //   - T2b (user whole-message mark :1): partial quote does NOT answer :1 (needs whole quote)!
       // -------------------------------------------------------------------------
       await gotoWithRetry(page, `${origin}/chat/ses_main`, 25_000, issues);
       await harness.controlPost('/__control/standin-script', {
         steps: [
           {
-            cmd: `printf 'Which region should host the canary release? Tell us soon.' | vibe send main --todo 'T2_PARTIAL_QUOTE_Q'`,
+            cmd: [
+              `printf 'Which region should host the canary release? Tell us soon.' | vibe send main --todo 'T2A_PARTIAL_Q'`,
+              `printf 'Which database tier fits the staging cluster? Let us decide.' | vibe send main`,
+            ].join(' && '),
             hold_after: false,
           },
         ],
       });
       await page.locator('[contenteditable="true"]').first().click();
-      await page.keyboard.type('Trigger T2 partial quote question', { delay: 8 });
+      await page.keyboard.type('Trigger T2 partial quote questions', { delay: 8 });
       await page.locator(SEND_SEL).last().click();
-      const t2Row = page.locator('[data-message-id]').filter({ hasText: 'Which region should host the canary release?' }).last();
-      await expect(t2Row).toBeVisible({ timeout: 30_000 });
-      const t2MsgId = (await t2Row.getAttribute('data-message-id'))!;
-      observations['t2-msg-id'] = t2MsgId;
 
-      // Add user's whole-message mark (:1) on T2
-      await t2Row.locator('[data-message-bubble]').first().click();
+      const t2aRow = page.locator('[data-message-id]').filter({ hasText: 'Which region should host the canary release?' }).last();
+      const t2bRow = page.locator('[data-message-id]').filter({ hasText: 'Which database tier fits the staging cluster?' }).last();
+      await expect(t2aRow).toBeVisible({ timeout: 30_000 });
+      await expect(t2bRow).toBeVisible({ timeout: 30_000 });
+      const t2aId = (await t2aRow.getAttribute('data-message-id'))!;
+      const t2bId = (await t2bRow.getAttribute('data-message-id'))!;
+
+      // Add user's whole-message mark (:1) on T2b
+      await t2bRow.locator('[data-message-bubble]').first().click();
       await expect(page.locator('[data-bar-todo]').first()).toBeVisible({ timeout: 8_000 });
       await page.locator('[data-bar-todo]').first().click();
       await page.waitForTimeout(300);
 
-      // Select a few words ("canary release") -> click 引用 in selection toolbar -> type answer -> send!
-      const reqsBeforeT2 = (await harness.controlGet<{ requests: StandinReq[] }>('/__control/standin-requests')).requests.length;
-      const selOk2 = await selectPhraseInMessage(page, t2MsgId, 'canary release');
-      expect(selOk2).toBe(true);
-      const selQuoteBtn = page.locator('[role="toolbar"]').getByRole('button', { name: /引用|Quote/i }).first();
-      await expect(selQuoteBtn).toBeVisible({ timeout: 8_000 });
-      await selQuoteBtn.click();
+      // T2a partial quote ("canary release") -> send -> partner reads it named above input!
+      const reqsBeforeT2a = (await harness.controlGet<{ requests: StandinReq[] }>('/__control/standin-requests')).requests.length;
+      expect(await selectPhraseInMessage(page, t2aId, 'canary release')).toBe(true);
+      const qBtnA = page.locator('[role="toolbar"]').getByRole('button', { name: /引用|Quote/i }).first();
+      await expect(qBtnA).toBeVisible({ timeout: 8_000 });
+      await qBtnA.click();
       await page.locator('[contenteditable="true"]').first().click();
       await page.keyboard.type('Let us use Tokyo for canary', { delay: 8 });
       await page.locator(SEND_SEL).last().click();
       await expect.poll(
         async () => (await harness.controlGet<{ requests: StandinReq[] }>('/__control/standin-requests')).requests.length,
         { timeout: 25_000 },
-      ).toBeGreaterThan(reqsBeforeT2);
-      const reqsT2 = (await harness.controlGet<{ requests: StandinReq[] }>('/__control/standin-requests')).requests
-        .slice(reqsBeforeT2)
+      ).toBeGreaterThan(reqsBeforeT2a);
+      const reqsT2a = (await harness.controlGet<{ requests: StandinReq[] }>('/__control/standin-requests')).requests
+        .slice(reqsBeforeT2a)
         .filter((r) => !r.is_tool_result)
         .map((r) => r.last_user_text);
-      observations['t2-partner-heard'] = reqsT2;
-      const partnerNamedTodo = reqsT2.some((txt) => /T2_PARTIAL_QUOTE_Q|to-do|answers/i.test(txt) && txt.includes('Let us use Tokyo for canary'));
+      observations['t2a-partner-heard'] = reqsT2a;
+      const partnerNamedTodo = reqsT2a.some((txt) => /T2A_PARTIAL_Q|to-do|answers|main\//i.test(txt) && txt.includes('Let us use Tokyo for canary'));
       if (!partnerNamedTodo) {
-        faults.push(`R5 T2 [#6847]: partner did not read the answered to-do named above the partial-quote input: ${JSON.stringify(reqsT2)}`);
+        faults.push(`R5 T2a [#6847]: partner did not read the answered to-do named above the partial-quote input: ${JSON.stringify(reqsT2a)}`);
       }
 
-      // Check /inbox 待办 for T2: partner0 answered (你回过了), whole1 NOT answered!
+      // T2b partial quote ("staging cluster") -> send -> user's whole-message mark (:1) stays UNANSWERED!
+      const reqsBeforeT2b = (await harness.controlGet<{ requests: StandinReq[] }>('/__control/standin-requests')).requests.length;
+      expect(await selectPhraseInMessage(page, t2bId, 'staging cluster')).toBe(true);
+      const qBtnB = page.locator('[role="toolbar"]').getByRole('button', { name: /引用|Quote/i }).first();
+      await expect(qBtnB).toBeVisible({ timeout: 8_000 });
+      await qBtnB.click();
+      await page.locator('[contenteditable="true"]').first().click();
+      await page.keyboard.type('Small tier is fine for staging', { delay: 8 });
+      await page.locator(SEND_SEL).last().click();
+      await expect.poll(
+        async () => (await harness.controlGet<{ requests: StandinReq[] }>('/__control/standin-requests')).requests.length,
+        { timeout: 25_000 },
+      ).toBeGreaterThan(reqsBeforeT2b);
+
       await gotoWithRetry(page, `${origin}/inbox`, 25_000, issues);
       await page.locator('[data-inbox-filter="todo"]').first().click();
-      await expect(page.locator(`[data-todo="${t2MsgId}:0"]`)).toBeVisible({ timeout: 12_000 });
-      const t2States = await page.evaluate((mid) => {
-        const read = (n: number) => {
-          const el = document.querySelector(`[data-todo="${mid}:${n}"]`);
+      await expect(page.locator(`[data-todo="${t2aId}:0"]`)).toBeVisible({ timeout: 12_000 });
+      const t2States = await page.evaluate(({ a, b }) => {
+        const read = (id: string) => {
+          const el = document.querySelector(`[data-todo="${id}"]`);
           return {
             present: Boolean(el),
             answered: el?.hasAttribute('data-todo-answered') ?? false,
             answeredWord: el?.querySelector('[data-todo-answered-word]')?.textContent?.trim() ?? null,
           };
         };
-        return { partner0: read(0), whole1: read(1) };
-      }, t2MsgId);
+        return { t2a_partner0: read(`${a}:0`), t2b_whole1: read(`${b}:1`) };
+      }, { a: t2aId, b: t2bId });
       observations['t2-states'] = t2States;
       await waitAllVisibleImagesLoaded(page);
       shots.push(await saveShot(page, outDir, 'desktop-t2-partial-quote-answered.png'));
-      if (!(t2States.partner0.answered && t2States.partner0.answeredWord === '你回过了' && t2States.whole1.present && !t2States.whole1.answered)) {
-        faults.push(`R5 T2 [#6847 partial quote]: expected partner0 answered & whole1 unanswered, got ${JSON.stringify(t2States)}`);
+      if (!(t2States.t2a_partner0.answered && t2States.t2a_partner0.answeredWord === '你回过了' && t2States.t2b_whole1.present && !t2States.t2b_whole1.answered)) {
+        faults.push(`R5 T2 [#6847 partial quote]: expected t2a_partner0 answered & t2b_whole1 unanswered, got ${JSON.stringify(t2States)}`);
       }
 
       // -------------------------------------------------------------------------
-      // T3: Plain answer without a quote -> neither partner :0 nor user :1 is marked answered!
+      // T3: Plain answer without a quote -> neither partner :0 nor user whole-msg :1 is marked answered!
       // -------------------------------------------------------------------------
       await gotoWithRetry(page, `${origin}/chat/ses_main`, 25_000, issues);
       await harness.controlPost('/__control/standin-script', {
         steps: [
           {
-            cmd: `printf 'Plain question waiting for an unquoted message.' | vibe send main --todo 'T3_UNQUOTED_Q'`,
+            cmd: [
+              `printf 'Plain partner todo waiting for an unquoted message.' | vibe send main --todo 'T3A_UNQUOTED_Q'`,
+              `printf 'Plain user whole todo waiting for an unquoted message.' | vibe send main`,
+            ].join(' && '),
             hold_after: false,
           },
         ],
       });
       await page.locator('[contenteditable="true"]').first().click();
-      await page.keyboard.type('Trigger T3 unquoted question', { delay: 8 });
+      await page.keyboard.type('Trigger T3 unquoted questions', { delay: 8 });
       await page.locator(SEND_SEL).last().click();
-      const t3Row = page.locator('[data-message-id]').filter({ hasText: 'Plain question waiting for an unquoted message.' }).last();
-      await expect(t3Row).toBeVisible({ timeout: 30_000 });
-      const t3MsgId = (await t3Row.getAttribute('data-message-id'))!;
+      const t3aRow = page.locator('[data-message-id]').filter({ hasText: 'Plain partner todo waiting for an unquoted message.' }).last();
+      const t3bRow = page.locator('[data-message-id]').filter({ hasText: 'Plain user whole todo waiting for an unquoted message.' }).last();
+      await expect(t3aRow).toBeVisible({ timeout: 30_000 });
+      await expect(t3bRow).toBeVisible({ timeout: 30_000 });
+      const t3aId = (await t3aRow.getAttribute('data-message-id'))!;
+      const t3bId = (await t3bRow.getAttribute('data-message-id'))!;
 
-      // Add user's whole-message mark (:1)
-      await t3Row.locator('[data-message-bubble]').first().click();
+      await t3bRow.locator('[data-message-bubble]').first().click();
       await expect(page.locator('[data-bar-todo]').first()).toBeVisible({ timeout: 8_000 });
       await page.locator('[data-bar-todo]').first().click();
       await page.waitForTimeout(300);
 
-      // Send a plain reply without any quote or button
       const reqsBeforeT3 = (await harness.controlGet<{ requests: StandinReq[] }>('/__control/standin-requests')).requests.length;
       await page.locator('[contenteditable="true"]').first().click();
       await page.keyboard.type('Plain unquoted reply here', { delay: 8 });
@@ -296,13 +340,13 @@ test('Row 5 Point T (#6847): button & partial-quote todo answers + 收藏 Undo o
 
       await gotoWithRetry(page, `${origin}/inbox`, 25_000, issues);
       await page.locator('[data-inbox-filter="todo"]').first().click();
-      await expect(page.locator(`[data-todo="${t3MsgId}:0"]`)).toBeVisible({ timeout: 12_000 });
-      const t3States = await page.evaluate((mid) => ({
-        partner0Answered: document.querySelector(`[data-todo="${mid}:0"]`)?.hasAttribute('data-todo-answered') ?? null,
-        whole1Answered: document.querySelector(`[data-todo="${mid}:1"]`)?.hasAttribute('data-todo-answered') ?? null,
-      }), t3MsgId);
+      await expect(page.locator(`[data-todo="${t3aId}:0"]`)).toBeVisible({ timeout: 12_000 });
+      const t3States = await page.evaluate(({ a, b }) => ({
+        t3a_partner0Answered: document.querySelector(`[data-todo="${a}:0"]`)?.hasAttribute('data-todo-answered') ?? null,
+        t3b_whole1Answered: document.querySelector(`[data-todo="${b}:1"]`)?.hasAttribute('data-todo-answered') ?? null,
+      }), { a: t3aId, b: t3bId });
       observations['t3-states'] = t3States;
-      if (t3States.partner0Answered !== false || t3States.whole1Answered !== false) {
+      if (t3States.t3a_partner0Answered !== false || t3States.t3b_whole1Answered !== false) {
         faults.push(`R5 T3 [#6847 unquoted reply]: expected neither :0 nor :1 answered, got ${JSON.stringify(t3States)}`);
       }
     }
@@ -361,7 +405,7 @@ test('Row 5 Point T (#6847): button & partial-quote todo answers + 收藏 Undo o
     }
 
     if (!expectRc36Red) {
-      // Now unsave top2 again (NO undo), save again by hand in its chat -> stands ON TOP [top2, top3, top1]!
+      // Unsave top2 again (NO undo), save again by hand in its chat -> stands ON TOP [top2, top3, top1]!
       const midRow2 = page.locator(`[data-kept="${top2.msg_id}"]`).first();
       await midRow2.hover();
       await midRow2.locator('[data-kept-unkeep]').first().click();
@@ -395,7 +439,7 @@ test('Row 5 Point T (#6847): button & partial-quote todo answers + 收藏 Undo o
     observations['draft-conflict-409-count'] = issues.draftConflict409s?.length ?? 0;
 
     if (expectRc36Red) {
-      // Negative proof on rc36: T1 & T4 MUST be red on rc36!
+      // Negative proof on rc36: T1b (user whole-msg mark not answered by button) & T4 (Undo keep moves to top) MUST be red on rc36!
       observations['rc36-expected-red-faults'] = faults;
       expect(faults.length, `Expected T1/T4 to be RED on rc36, but got 0 faults!`).toBeGreaterThanOrEqual(2);
     } else {

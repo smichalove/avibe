@@ -295,7 +295,7 @@ def _seed_r5_l_theme(inst: Rc35Row6Instance) -> dict[str, Any]:
     Inbox (unread + read +待办), rich chat (code + markdown table + open EndTopicCard),
     topic list (including running topic for running dot ring), Project, Contacts,
     Intelligence, Waits (scheduled tasks), Skills, Vaults (stubbed synthetic), Settings Models."""
-    seed_code = """
+    seed_code = r"""
 import json, time
 from datetime import datetime, timedelta, timezone
 from core.bots import BotService

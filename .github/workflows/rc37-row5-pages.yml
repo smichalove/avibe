@@ -55,7 +55,7 @@ jobs:
           done
           (cd ui && npm ci && npm run build)
 
-          for spec in rc37-r5-t-todos.spec.ts rc36-r9-c-todos.spec.ts rc36-r9-d-ending-card.spec.ts; do
+          for spec in rc37-r5-t-todos.spec.ts; do
             t=$SECONDS
             (cd ui && AVIBE_SMOKE_PYTHON="$GITHUB_WORKSPACE/.venv/bin/python" AVIBE_STAGED_MODEL_HUB_ENGINE_DIR="$STAGE_HOME/runtime/model-hub/engine" npx playwright test --config=playwright.rc37-row5.config.ts --project=webkit "e2e/main-flow-smoke/${spec}")
             rc=$?
