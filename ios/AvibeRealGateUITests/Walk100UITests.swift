@@ -41,7 +41,27 @@ final class Walk100UITests: XCTestCase {
         // STEP a: Open the page: the list, then a chat
         // ============================================================
         log("=== STEP a: LIST -> CHAT ===")
-        let listLoaded = waitUntil(timeout: 35) {
+        let shellLoaded = waitUntil(timeout: 35) {
+            self.evalJSON("""
+            (() => {
+              const inbox = document.querySelector('a[href="/inbox"]');
+              const txt = document.body ? document.body.innerText : '';
+              return JSON.stringify({ ok: Boolean(inbox) || txt.includes('Walk Chat'), path: location.pathname });
+            })()
+            """)?["ok"] as? Bool == true
+        }
+        log("STEP_a shellLoaded=\(shellLoaded) path=\(currentPath())")
+        if let inboxPt = findElementRectJS("""
+        (() => {
+          const el = document.querySelector('a[href="/inbox"]');
+          if (!el) return JSON.stringify({ found: false });
+          const r = el.getBoundingClientRect();
+          return JSON.stringify({ found: true, x: r.left + r.width/2, y: r.top + r.height/2 });
+        })()
+        """) {
+            tapWeb(x: inboxPt.x, y: inboxPt.y)
+        }
+        let listLoaded = waitUntil(timeout: 25) {
             self.evalJSON("""
             (() => {
               const txt = document.body ? document.body.innerText : '';
@@ -49,6 +69,7 @@ final class Walk100UITests: XCTestCase {
             })()
             """)?["hasWalk"] as? Bool == true
         }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
         screenshot("a1_list")
         log("STEP_a listLoaded=\(listLoaded) path=\(currentPath())")
         record(["step": "a_list", "passed": listLoaded, "path": currentPath()])
@@ -504,6 +525,19 @@ final class Walk100UITests: XCTestCase {
         log("=== CONTROL ARM (GUARD OFF): STEP c + STEP k OFF ===")
         launchWalkApp(guardOff: true)
         _ = waitUntil(timeout: 30) {
+            self.evalJSON("JSON.stringify({ ok: Boolean(document.querySelector('a[href=\"/inbox\"]')) || (document.body?.innerText || '').includes('Walk Chat') })")?["ok"] as? Bool == true
+        }
+        if let inboxPt = findElementRectJS("""
+        (() => {
+          const el = document.querySelector('a[href="/inbox"]');
+          if (!el) return JSON.stringify({ found: false });
+          const r = el.getBoundingClientRect();
+          return JSON.stringify({ found: true, x: r.left + r.width/2, y: r.top + r.height/2 });
+        })()
+        """) {
+            tapWeb(x: inboxPt.x, y: inboxPt.y)
+        }
+        _ = waitUntil(timeout: 25) {
             self.evalJSON("JSON.stringify({ ok: (document.body?.innerText || '').includes('Walk Chat') })")?["ok"] as? Bool == true
         }
         if let itemRect = findElementRectJS("""

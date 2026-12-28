@@ -19,20 +19,16 @@ def main() -> int:
     (avibe_home / "config").mkdir(parents=True, exist_ok=True)
     (avibe_home / "state").mkdir(parents=True, exist_ok=True)
 
-    config_payload = {
-        "mode": "self_host",
-        "setup_completed": True,
-        "language": "en",
-        "ui": {
-            "setup_host": "127.0.0.1",
-            "setup_port": args.port,
-            "open_browser": False,
-        },
-    }
-    (avibe_home / "config" / "config.json").write_text(
-        json.dumps(config_payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    from config import paths
+    from core.services.settings import default_config
+
+    cfg = default_config()
+    cfg.setup_completed = True
+    cfg.language = "en"
+    cfg.ui.setup_host = "127.0.0.1"
+    cfg.ui.setup_port = args.port
+    cfg.ui.open_browser = False
+    cfg.save(paths.get_config_path())
 
     from core.show_pages import ShowPageStore, show_page_dir
     from storage.db import create_sqlite_engine
