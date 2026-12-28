@@ -34,7 +34,11 @@ struct LaunchServices: Equatable {
     }
 
     /// This process's.
-    static let current = forProcess(runningTests: AvibeAppDelegate.isRunningTests || showsOnlyAFixtureCard)
+    static let current = forProcess(runningTests: AvibeAppDelegate.isRunningTests || showsOnlyAFixtureCard || isWalkHost)
+
+    private static var isWalkHost: Bool {
+        ProcessInfo.processInfo.environment["AVIBE_WALK_ORIGIN"] != nil
+    }
 
     /// A DEBUG launch that only shows a fixture Turn card starts nothing else
     /// (`TurnActivityFixtureLaunch`).
@@ -237,30 +241,36 @@ struct AvibeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .modifier(
-                    HealthConsentHost(
-                        health: AvibeAppDelegate.healthSync,
-                        pageColorScheme: {
-                            appModel.effectivePageColorScheme(forInstanceID: $0)
-                        }
+            if let raw = ProcessInfo.processInfo.environment["AVIBE_WALK_ORIGIN"],
+               let walkURL = URL(string: raw) {
+                WalkHostView(originURL: walkURL)
+                    .ignoresSafeArea()
+            } else {
+                RootView()
+                    .modifier(
+                        HealthConsentHost(
+                            health: AvibeAppDelegate.healthSync,
+                            pageColorScheme: {
+                                appModel.effectivePageColorScheme(forInstanceID: $0)
+                            }
+                        )
                     )
-                )
-                .environmentObject(appModel)
-                .onOpenURL { url in
-                    // The hidden diagnostics switch (VoiceCaptureEndSwitch).
-                    VoiceCaptureEndSwitch.handle(url)
-                    // And the hold's "start at recognition" variant (NativeHoldQuietSwitch).
-                    NativeHoldQuietSwitch.handle(url)
-                    appModel.openLiveActivity(url)
-                }
-                .task {
-                    // App Shortcuts (AppShortcuts.swift) reach the model here.
-                    let appModel = appModel
-                    InstancePathRequests.shared.attach { [weak appModel] path in
-                        appModel?.openSelectedInstance(path: path)
+                    .environmentObject(appModel)
+                    .onOpenURL { url in
+                        // The hidden diagnostics switch (VoiceCaptureEndSwitch).
+                        VoiceCaptureEndSwitch.handle(url)
+                        // And the hold's "start at recognition" variant (NativeHoldQuietSwitch).
+                        NativeHoldQuietSwitch.handle(url)
+                        appModel.openLiveActivity(url)
                     }
-                }
+                    .task {
+                        // App Shortcuts (AppShortcuts.swift) reach the model here.
+                        let appModel = appModel
+                        InstancePathRequests.shared.attach { [weak appModel] path in
+                            appModel?.openSelectedInstance(path: path)
+                        }
+                    }
+            }
         }
     }
 }

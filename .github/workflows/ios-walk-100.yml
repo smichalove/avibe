@@ -1,0 +1,231 @@
+name: ios-walk-100
+
+on:
+  push:
+    branches: [probe/ios-walk-100]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-walk-100
+  cancel-in-progress: false
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  IOS_SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-2
+  IOS_SIMULATOR_DEVICE: iPhone 18 Pro
+
+jobs:
+  walk-100-real-chat:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Check pinned Xcode 27.2 toolchain
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          [ "$(xcodebuild -version | sed -n '1p')" = "Xcode 27.2" ]
+          [ "$(xcrun --sdk iphonesimulator --show-sdk-version)" = "27.2" ]
+
+      - name: Cache verified published iroh App artifact
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ios/Avibe/IrohLib
+          key: ios-iroh-app-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packaging/iroh-apple/release.json') }}
+
+      - name: Prepare published iroh App artifact
+        run: python3 ios/scripts/prepare_iroh_app.py stage --staging ios/Avibe/IrohLib
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.13.1"
+          cache: "npm"
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Build bundled mobile UI and license notices
+        run: |
+          set -euo pipefail
+          (cd ui && npm ci && npm run build:mobile)
+          python3 ios/scripts/app_licenses.py generate \
+            --bundle ios/Avibe/Resources/MobileApp \
+            --support-zip ios/Avibe/IrohLib/IrohLib-support.zip
+          ios/scripts/verify_mobile_bundle.sh ios/Avibe/Resources/MobileApp
+
+      - name: Install published Avibe wheel (3.2.15rc37 / 15dc83a5), seed isolated home, start loopback Avibe
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          WHEEL_DIR="$RUNNER_TEMP/wheel"
+          mkdir -p "$WHEEL_DIR"
+          WHEEL_URL="https://github.com/avibe-bot/avibe/releases/download/gh-v3.2.15rc37/avibe_os-3.2.15rc37-py3-none-any.whl"
+          curl -fSL "$WHEEL_URL" -o "$WHEEL_DIR/avibe_os.whl"
+
+          VENV="$RUNNER_TEMP/avibe-venv"
+          if command -v uv >/dev/null 2>&1; then
+            uv venv "$VENV" --python 3.12
+            uv pip install --python "$VENV/bin/python" "$WHEEL_DIR/avibe_os.whl"
+          else
+            python3 -m venv "$VENV"
+            "$VENV/bin/pip" install --upgrade pip
+            "$VENV/bin/pip" install "$WHEEL_DIR/avibe_os.whl"
+          fi
+
+          WALK_HOME="$RUNNER_TEMP/walk-home"
+          WALK_AVIBE="$RUNNER_TEMP/walk-avibe"
+          mkdir -p "$WALK_HOME" "$WALK_AVIBE"
+
+          export HOME="$WALK_HOME"
+          export AVIBE_HOME="$WALK_AVIBE"
+          export VIBE_INSTALL_SKIP_NODE=1
+          export VIBE_INSTALL_SKIP_SHOW_RUNTIME=1
+          export VIBE_STARTUP_DEPENDENCY_RECONCILE=0
+          export VIBE_INSTALL_SKIP_ASKILL=1
+          export VIBE_ASKILL_AUTO_UPDATE=0
+          export VIBE_INSTALL_SKIP_TMUX=1
+          export VIBE_INSTALL_SKIP_AVAULT=1
+          export VIBE_SHOW_RUNTIME_OFFLINE=1
+          export VIBE_MODEL_HUB_ENGINE_OFFLINE=1
+          export VIBE_TMUX_OFFLINE=1
+          export VIBE_GIT_OFFLINE=1
+          export AVIBE_MODELS_DEV_URL="http://127.0.0.1:1/disabled"
+          export AVIBE_BACKEND_MODEL_CATALOG_URL="http://127.0.0.1:1/disabled"
+          export AVIBE_UPDATE_METADATA_URL="http://127.0.0.1:1/disabled"
+          export AVIBE_RELEASE_INDEX_URL="http://127.0.0.1:1/disabled"
+
+          "$VENV/bin/python" tools/ios-walk-100/seed_home.py --port 18781
+          "$VENV/bin/vibe" start --no-open-browser </dev/null >"$RUNNER_TEMP/vibe-start.log" 2>&1 || {
+            cat "$RUNNER_TEMP/vibe-start.log"
+            exit 1
+          }
+
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:18781/health >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:18781/health
+          echo ""
+          curl -sf http://127.0.0.1:18781/api/config | head -c 400
+          echo ""
+          curl -sf http://127.0.0.1:18781/show/ses_walk_show/ | head -c 200
+          echo ""
+
+      - name: Build AvibeRealGate, boot simulator, disable ScreenTimeSettingsAgent, run walk
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available --json > "$RUNNER_TEMP/devices.json"
+          SIM_UDID="$(python3 ios/scripts/select_simulator.py "$RUNNER_TEMP/devices.json")"
+          echo "SIM_UDID=$SIM_UDID"
+
+          xcodebuild \
+            -project ios/Avibe.xcodeproj \
+            -scheme AvibeRealGate \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/DD" \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build-for-testing >"$RUNNER_TEMP/build.log" 2>&1 || {
+              tail -n 120 "$RUNNER_TEMP/build.log"
+              exit 1
+            }
+          echo "[build] AvibeRealGate built cleanly"
+
+          xcrun simctl shutdown "$SIM_UDID" >/dev/null 2>&1 || true
+          xcrun simctl erase "$SIM_UDID"
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+
+          # Master's disable_ci_screentime_agent (#6860)
+          python3 - "$SIM_UDID" <<'PY'
+          import sys
+          sys.path.insert(0, "ios/scripts")
+          from method_gate import disable_ci_screentime_agent
+          res = disable_ci_screentime_agent(sys.argv[1])
+          print("[screentime]", res, flush=True)
+          PY
+
+          xcrun simctl privacy "$SIM_UDID" grant microphone bot.avibe.ios || true
+
+          mkdir -p "$RUNNER_TEMP/walk-out" "$RUNNER_TEMP/walk-shots"
+          python3 -u tools/ios-walk-100/coord_server.py \
+            --port 18782 \
+            --udid "$SIM_UDID" \
+            --out-dir "$RUNNER_TEMP/walk-out" \
+            --shot-dir "$RUNNER_TEMP/walk-shots" \
+            </dev/null >"$RUNNER_TEMP/coord.log" 2>&1 &
+          COORD_PID=$!
+          stop_coord() {
+            kill "$COORD_PID" 2>/dev/null || true
+            wait "$COORD_PID" 2>/dev/null || true
+            HOME="$RUNNER_TEMP/walk-home" AVIBE_HOME="$RUNNER_TEMP/walk-avibe" \
+              "$RUNNER_TEMP/avibe-venv/bin/vibe" stop </dev/null >/dev/null 2>&1 || true
+          }
+          trap stop_coord EXIT
+
+          curl -sf http://127.0.0.1:18781/health >/dev/null || {
+            echo "::error::Local Avibe UI server is not reachable on 127.0.0.1:18781"
+            cat "$RUNNER_TEMP/vibe-start.log" || true
+            exit 1
+          }
+
+          for i in $(seq 1 20); do
+            curl -sf http://127.0.0.1:18782/health >/dev/null && break
+            sleep 0.5
+          done
+
+          xctestrun="$(ls "$RUNNER_TEMP/DD/Build/Products"/AvibeRealGate_*.xctestrun | head -n 1)"
+          set +e
+          TEST_RUNNER_WALK_APP_PORT=18781 TEST_RUNNER_WALK_COORD_PORT=18782 python3 - 960 xcodebuild test-without-building \
+            -xctestrun "$xctestrun" \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -parallel-testing-enabled NO \
+            -collect-test-diagnostics never \
+            -only-testing:AvibeRealGateUITests/Walk100UITests/testRealChatWalk100 \
+            >"$RUNNER_TEMP/xcodebuild.log" 2>&1 <<'BOUNDED'
+          import os, signal, subprocess, sys
+          timeout = int(sys.argv[1])
+          cmd = sys.argv[2:]
+          with subprocess.Popen(cmd, start_new_session=True) as p:
+              try:
+                  sys.exit(p.wait(timeout=timeout))
+              except subprocess.TimeoutExpired:
+                  try:
+                      os.killpg(p.pid, signal.SIGKILL)
+                  except ProcessLookupError:
+                      pass
+                  sys.exit(124)
+          BOUNDED
+          rc=$?
+          set -e
+          stop_coord
+          trap - EXIT
+
+          echo "[walk-exit] rc=$rc"
+          grep -E "(Test Case|passed|failed|Executed)" "$RUNNER_TEMP/xcodebuild.log" | tail -n 20 || true
+          cat "$RUNNER_TEMP/walk-out/walk.log" || true
+
+      - name: Upload walk screenshots, logs, and records
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-walk-100-results
+          path: |
+            ${{ runner.temp }}/walk-out/**
+            ${{ runner.temp }}/walk-shots/*.png
+            ${{ runner.temp }}/coord.log
+            ${{ runner.temp }}/vibe-start.log
+            ${{ runner.temp }}/build.log
+            ${{ runner.temp }}/xcodebuild.log
+            ${{ runner.temp }}/walk-avibe/logs/**
+          retention-days: 3
+          if-no-files-found: ignore

@@ -649,7 +649,8 @@ enum NativeBridgeConfiguration {
                 in: .page
             )
         )
-        if let selectionScript = SelectionEndGuard.userScript(instanceOrigin: instanceOrigin) {
+        if ProcessInfo.processInfo.environment["AVIBE_WALK_GUARD_OFF"] != "1",
+           let selectionScript = SelectionEndGuard.userScript(instanceOrigin: instanceOrigin) {
             controller.addUserScript(selectionScript)
         }
         if let onSelectionFollow {

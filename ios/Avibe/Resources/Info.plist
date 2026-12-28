@@ -38,6 +38,11 @@
 	<string>Avibe never writes to Apple Health. It only reads the data you allow.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Lets Avibe connect directly to the computer running Avibe when it's on the same network. If you don't allow it, Avibe still works over the internet.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Avibe uses the microphone for hold-to-talk and voice transcription.</string>
 	<key>NSSupportsLiveActivities</key>

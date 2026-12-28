@@ -17,6 +17,7 @@
 		8C1000000000000000000002 /* ShowShareCoordinator.swift in Fixture Sources */ = {isa = PBXBuildFile; fileRef = 8C1000000000000000000011 /* ShowShareCoordinator.swift */; };
 		8C1000000000000000000003 /* ShowShareTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C1000000000000000000012 /* ShowShareTests.swift */; };
 		100000000000000000000001 /* AvibeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000001 /* AvibeApp.swift */; };
+		1000000000000000000000F9 /* WalkHostController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000F9 /* WalkHostController.swift */; };
 		100000000000000000000002 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000002 /* AppModel.swift */; };
 		1000000000000000000000E8 /* AppShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000E8 /* AppShortcuts.swift */; };
 		1000000000000000000000E9 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2000000000000000000000E9 /* AppShortcuts.xcstrings */; };
@@ -223,6 +224,8 @@
 		F30000000000000000000022 /* HealthRecordingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000012 /* HealthRecordingUITests.swift */; };
 		F30000000000000000000023 /* FirstOpenRoundUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000013 /* FirstOpenRoundUITests.swift */; };
 		A0D05E000000000000000024 /* SendProbeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0D05E000000000000000014 /* SendProbeUITests.swift */; };
+		A0D05E000000000000000091 /* Walk100UITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0D05E000000000000000081 /* Walk100UITests.swift */; };
+		A0D05E000000000000000092 /* WalkTouchSynthesizer.m in Sources */ = {isa = PBXBuildFile; fileRef = A0D05E000000000000000082 /* WalkTouchSynthesizer.m */; };
 		A0D0AA000000000000000002 /* ReviewRehearsalUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0D0AA000000000000000001 /* ReviewRehearsalUITests.swift */; };
 /* End PBXBuildFile section */
 
@@ -287,6 +290,7 @@
 		8C1000000000000000000011 /* ShowShareCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowShareCoordinator.swift; sourceTree = "<group>"; };
 		8C1000000000000000000012 /* ShowShareTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowShareTests.swift; sourceTree = "<group>"; };
 		200000000000000000000001 /* AvibeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvibeApp.swift; sourceTree = "<group>"; };
+		2000000000000000000000F9 /* WalkHostController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkHostController.swift; sourceTree = "<group>"; };
 		200000000000000000000002 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		2000000000000000000000F0 /* DirectConnectListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectConnectListener.swift; sourceTree = "<group>"; };
 		2000000000000000000000F1 /* DirectPathController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectPathController.swift; sourceTree = "<group>"; };
@@ -470,6 +474,8 @@
 		F30000000000000000000012 /* HealthRecordingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthRecordingUITests.swift; sourceTree = "<group>"; };
 		F30000000000000000000013 /* FirstOpenRoundUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstOpenRoundUITests.swift; sourceTree = "<group>"; };
 		A0D05E000000000000000014 /* SendProbeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendProbeUITests.swift; sourceTree = "<group>"; };
+		A0D05E000000000000000081 /* Walk100UITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Walk100UITests.swift; sourceTree = "<group>"; };
+		A0D05E000000000000000082 /* WalkTouchSynthesizer.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = WalkTouchSynthesizer.m; sourceTree = "<group>"; };
 		A0D0AA000000000000000001 /* ReviewRehearsalUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewRehearsalUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -578,6 +584,7 @@
 				2A0000000000000000000000 /* HealthDataReader.swift */,
 				2A00000000000000000000F1 /* HealthHistory.swift */,
 				200000000000000000000001 /* AvibeApp.swift */,
+				2000000000000000000000F9 /* WalkHostController.swift */,
 				200000000000000000000002 /* AppModel.swift */,
 				2000000000000000000000E8 /* AppShortcuts.swift */,
 				200000000000000000000019 /* Avibe.entitlements */,
@@ -832,6 +839,8 @@
 			children = (
 				F30000000000000000000013 /* FirstOpenRoundUITests.swift */,
 				A0D05E000000000000000014 /* SendProbeUITests.swift */,
+				A0D05E000000000000000081 /* Walk100UITests.swift */,
+				A0D05E000000000000000082 /* WalkTouchSynthesizer.m */,
 				F30000000000000000000012 /* HealthRecordingUITests.swift */,
 				F30000000000000000000011 /* RealInstanceGateUITests.swift */,
 				A0D0AA000000000000000001 /* ReviewRehearsalUITests.swift */,
@@ -1296,6 +1305,7 @@
 				100000000000000000000002 /* AppModel.swift in Sources */,
 				1000000000000000000000E8 /* AppShortcuts.swift in Sources */,
 				100000000000000000000001 /* AvibeApp.swift in Sources */,
+				1000000000000000000000F9 /* WalkHostController.swift in Sources */,
 				1000000000000000000000F0 /* DirectConnectListener.swift in Sources */,
 				1000000000000000000000F1 /* DirectPathController.swift in Sources */,
 				100000000000000000000163 /* DirectMeasure.swift in Sources */,
@@ -1520,6 +1530,8 @@
 			files = (
 				F30000000000000000000023 /* FirstOpenRoundUITests.swift in Sources */,
 				A0D05E000000000000000024 /* SendProbeUITests.swift in Sources */,
+				A0D05E000000000000000091 /* Walk100UITests.swift in Sources */,
+				A0D05E000000000000000092 /* WalkTouchSynthesizer.m in Sources */,
 				F30000000000000000000022 /* HealthRecordingUITests.swift in Sources */,
 				F30000000000000000000021 /* RealInstanceGateUITests.swift in Sources */,
 				A0D0AA000000000000000002 /* ReviewRehearsalUITests.swift in Sources */,
