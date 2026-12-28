@@ -58,24 +58,24 @@ jobs:
             --support-zip ios/Avibe/IrohLib/IrohLib-support.zip
           ios/scripts/verify_mobile_bundle.sh ios/Avibe/Resources/MobileApp
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
       - name: Install published Avibe wheel (3.2.15rc37 / 15dc83a5), seed isolated home, start loopback Avibe
         timeout-minutes: 8
         run: |
           set -euo pipefail
           WHEEL_DIR="$RUNNER_TEMP/wheel"
           mkdir -p "$WHEEL_DIR"
-          WHEEL_URL="https://github.com/avibe-bot/avibe/releases/download/gh-v3.2.15rc37/avibe_os-3.2.15rc37-py3-none-any.whl"
-          curl -fSL "$WHEEL_URL" -o "$WHEEL_DIR/avibe_os.whl"
+          WHEEL_NAME="avibe_os-3.2.15rc37-py3-none-any.whl"
+          WHEEL_URL="https://github.com/avibe-bot/avibe/releases/download/gh-v3.2.15rc37/${WHEEL_NAME}"
+          curl -fSL "$WHEEL_URL" -o "$WHEEL_DIR/$WHEEL_NAME"
 
           VENV="$RUNNER_TEMP/avibe-venv"
-          if command -v uv >/dev/null 2>&1; then
-            uv venv "$VENV" --python 3.12
-            uv pip install --python "$VENV/bin/python" "$WHEEL_DIR/avibe_os.whl"
-          else
-            python3 -m venv "$VENV"
-            "$VENV/bin/pip" install --upgrade pip
-            "$VENV/bin/pip" install "$WHEEL_DIR/avibe_os.whl"
-          fi
+          python3 -m venv "$VENV"
+          "$VENV/bin/pip" install --quiet --upgrade pip
+          "$VENV/bin/pip" install --quiet "$WHEEL_DIR/$WHEEL_NAME"
 
           WALK_HOME="$RUNNER_TEMP/walk-home"
           WALK_AVIBE="$RUNNER_TEMP/walk-avibe"
