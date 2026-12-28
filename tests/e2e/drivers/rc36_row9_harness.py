@@ -288,6 +288,102 @@ print(json.dumps({{
     return json.loads(out.splitlines()[-1])
 
 
+
+
+def _seed_r5_l_theme(inst: Rc35Row6Instance) -> dict[str, Any]:
+    """Seed rich 10-page data for rc37 Row 5 Point L (#6843 Dark & Light):
+    Inbox (unread + read +待办), rich chat (code + markdown table + open EndTopicCard),
+    topic list (including running topic for running dot ring), Project, Contacts,
+    Intelligence, Waits (scheduled tasks), Skills, Vaults (stubbed synthetic), Settings Models."""
+    seed_code = """
+import json, time
+from datetime import datetime, timedelta, timezone
+from core.bots import BotService
+from storage import messages_service as svc, projects_service, workbench_sessions_service as sessions
+from storage.agent_session_rows import visible_bot_session_agent_id
+from storage.db import get_cached_sqlite_engine
+
+engine = get_cached_sqlite_engine()
+with BotService() as bots:
+    bots.ensure_main_bot()
+
+now = datetime.now(timezone.utc)
+now_iso = now.isoformat()
+
+with engine.begin() as conn:
+    main_agent_id = visible_bot_session_agent_id(conn, "ses_main")
+    projects = projects_service.list_projects(conn)
+    proj = projects[0] if projects else None
+    proj_id = proj["id"] if proj else None
+    scope_id = proj["scope_id"] if proj else None
+
+    # 1. Rich partner topic with fenced code block + markdown table (EndTopicCard added via live Turn)
+    top_rich = sessions.create_partner_topic(
+        conn, agent_id=main_agent_id, title="Theme Audit Rich Chat", project_id=None, opened_from=None, title_source="user",
+    )
+    svc.append(conn, scope_id=None, session_id=top_rich, platform="avibe", author="user", message_type="user", text="Show Dark ladder code and table")
+    rich_md = (
+        "Here is the elevation check with code and a table:\n\n"
+        "```python\n"
+        "def dark_ladder():\n"
+        "    return [(8, 8, 18), (16, 23, 30), (20, 28, 37), (25, 36, 46)]\n"
+        "```\n\n"
+        "| Surface | Token | Dark RGB |\n"
+        "| --- | --- | --- |\n"
+        "| Page | --background | rgb(8, 8, 18) |\n"
+        "| Card | --surface | rgb(16, 23, 30) |\n"
+        "| Nested | --surface-2 | rgb(20, 28, 37) |\n"
+        "| Menu | --popover | rgb(25, 36, 46) |\n"
+    )
+    msg_rich = svc.append(conn, scope_id=None, session_id=top_rich, platform="avibe", author="agent", message_type="result", text=rich_md)
+    svc.mark_session_read(conn, top_rich)
+    time.sleep(0.05)
+
+    # 2. Running partner topic (agent_status='running') to verify running dot ring on phone TopicRow!
+    top_run = sessions.create_partner_topic(
+        conn, agent_id=main_agent_id, title="Running Topic Ring Check", project_id=None, opened_from=None, title_source="user",
+    )
+    svc.append(conn, scope_id=None, session_id=top_run, platform="avibe", author="user", message_type="user", text="Long task in progress")
+    conn.exec_driver_sql("UPDATE agent_sessions SET agent_status='running' WHERE id=?", (top_run,))
+    svc.mark_session_read(conn, top_run)
+    time.sleep(0.05)
+
+    # 3. Project chat with 1 unread message so Inbox has rows + Project page has a chat
+    chat_proj = sessions.create_session(
+        conn, scope_id=scope_id, agent_backend="claude", agent_name="claude", title="Project Theme Audit Chat", visibility="foreground",
+    )["id"]
+    svc.append(conn, scope_id=scope_id, session_id=chat_proj, platform="avibe", author="user", message_type="user", text="Check project card contrast")
+    svc.append(conn, scope_id=scope_id, session_id=chat_proj, platform="avibe", author="agent", message_type="result", text="Project card contrast reply ready")
+
+    # 4. Seed 2 scheduled tasks on /harness (定时和等待)
+    for i in (1, 2):
+        tid = f"r5_task_{i:02d}"
+        created = (now - timedelta(minutes=10 - i)).isoformat()
+        conn.exec_driver_sql(
+            "INSERT INTO run_definitions ("
+            "  id, definition_type, name, agent_name, session_policy, session_id, prompt, "
+            "  schedule_type, cron, timezone, enabled, created_at, updated_at, metadata_json"
+            ") VALUES (?, 'scheduled', ?, 'claude', 'existing', ?, ?, 'cron', '0 9 * * *', 'UTC', 1, ?, ?, '{}')",
+            (tid, f"Daily Theme Check {i}", chat_proj, f"Run check {i}", created, created),
+        )
+    svc.mark_session_read(conn, "ses_main")
+
+print(json.dumps({
+    "main_chat_id": "ses_main",
+    "project_id": proj_id,
+    "project_name": (proj.get("display_name") or proj.get("name") or "Smoke Workspace") if proj else "Smoke Workspace",
+    "top_rich_id": top_rich,
+    "top_rich_msg_id": msg_rich["id"],
+    "top_run_id": top_run,
+    "chat_proj_id": chat_proj,
+}))
+"""
+    code, out, err = _run_in_instance(inst, [sys.executable, "-c", seed_code], tag="r5_seed_l_theme")
+    if code != 0:
+        raise RuntimeError(f"r5_l_theme seed failed (code={code}): stdout={out!r} stderr={err!r}")
+    return json.loads(out.splitlines()[-1])
+
+
 def _seed_r9_g_intel(inst: Rc35Row6Instance) -> dict[str, Any]:
     """Seed private relay source + two Gemini quota accounts so Intelligence page renders the privacy eye (#6808)."""
     seed_code = """
@@ -318,7 +414,7 @@ class Rc36Row9Instance(Rc35Row6Instance):
     def _want_partner_standin(self) -> bool:
         return (
             self.profile in (
-                "r9_c_todos", "r9_d_ending", "r9_e_lifecycle", "r9_f_wayback", "r9_auth_repro",
+                "r9_c_todos", "r9_d_ending", "r9_e_lifecycle", "r9_f_wayback", "r9_auth_repro", "r5_t_todos", "r5_l_theme",
                 "r9_g_intel_fonts", "r9_h_searchapi",
                 "r6_chat_on", "r6_media16", "r6_withdraw", "partner_topics",
             )
@@ -371,7 +467,7 @@ class Rc36Row9Instance(Rc35Row6Instance):
                 self.seed_meta = {"reused_avibe_home": str(self.avibe_home), "preserve_state": True}
                 return
 
-        if self.profile in ("r9_b_topics", "r9_c_todos", "r9_d_ending", "r9_e_lifecycle", "r9_f_wayback", "r9_auth_repro", "r9_g_intel_fonts", "r9_h_searchapi"):
+        if self.profile in ("r9_b_topics", "r9_c_todos", "r9_d_ending", "r9_e_lifecycle", "r9_f_wayback", "r9_auth_repro", "r5_t_todos", "r5_l_theme", "r9_g_intel_fonts", "r9_h_searchapi"):
             IsolatedAvibeInstance._seed_config_and_state(self)
             self._install_vibe_shim()
             staged = self._staged_engine_dir() if self._want_partner_standin() else None
@@ -400,6 +496,12 @@ class Rc36Row9Instance(Rc35Row6Instance):
                 self.seed_meta = _seed_r9_b_topics(self)
             elif self.profile in ("r9_c_todos", "r9_f_wayback", "r9_auth_repro"):
                 self.seed_meta = _seed_r9_partner_base(self, extra_topics=2)
+            elif self.profile == "r5_t_todos":
+                self.seed_meta = _seed_r9_partner_base(self, extra_topics=3)
+            elif self.profile == "r5_l_theme":
+                self.seed_meta = _seed_r5_l_theme(self)
+            elif False:
+                self.seed_meta = _seed_r9_partner_base(self, extra_topics=2)
             elif self.profile == "r9_d_ending":
                 self.seed_meta = _seed_r9_partner_base(self, extra_topics=2)
             elif self.profile == "r9_e_lifecycle":
@@ -419,7 +521,7 @@ class Rc36Row9Instance(Rc35Row6Instance):
                 code, _out, err = _run_in_instance(self, [sys.executable, "-c", py_model], tag="set_r9_partner_model")
                 if code != 0:
                     raise RuntimeError(f"set_r9_partner_model failed: {err}")
-            if self.profile in ("r9_e_lifecycle", "r9_f_wayback"):
+            if self.profile in ("r9_e_lifecycle", "r9_f_wayback", "r5_t_todos", "r5_l_theme"):
                 # Match a paired Mac BEFORE the first sign-in by calling the real binding reconciliation
                 # function (never writing any DB row by hand!).
                 py_bind = "\n".join([
@@ -445,7 +547,7 @@ class Rc36Row9Instance(Rc35Row6Instance):
             _write_searchapi_site_wrapper(site_dir)
             self._site_wrapper_dir = site_dir
 
-        if self.profile in ("r9_b_topics", "r9_c_todos", "r9_d_ending", "r9_e_lifecycle", "r9_f_wayback", "r9_auth_repro", "r9_g_intel_fonts", "r9_h_searchapi"):
+        if self.profile in ("r9_b_topics", "r9_c_todos", "r9_d_ending", "r9_e_lifecycle", "r9_f_wayback", "r9_auth_repro", "r5_t_todos", "r5_l_theme", "r9_g_intel_fonts", "r9_h_searchapi"):
             if self._want_partner_standin():
                 standin = Row6AnthropicStandin()
                 standin.start()
@@ -659,7 +761,7 @@ def main(argv: list[str] | None = None) -> int:
         default="r9_b_topics",
         choices=(
             "r9_b_topics", "r9_c_todos", "r9_d_ending", "r9_e_lifecycle",
-            "r9_f_wayback", "r9_auth_repro", "r9_g_intel_fonts", "r9_h_searchapi",
+            "r9_f_wayback", "r9_auth_repro", "r5_t_todos", "r5_l_theme", "r9_g_intel_fonts", "r9_h_searchapi",
             "r6_chat_on", "r6_media16", "r6_withdraw",
         ),
     )
